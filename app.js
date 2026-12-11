@@ -295,7 +295,7 @@ function next() {
 }
 const pageUrl = () => document.querySelector('link[rel=canonical]')?.href || (location.origin + location.pathname);
 function setX(id, text) {
-  $(id).href = 'https://x.com/intent/post?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(pageUrl());
+  $(id).href = 'https://x.com/intent/post?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(pageUrl()) + '&hashtags=' + encodeURIComponent('ミチカタ');
 }
 
 
@@ -429,7 +429,7 @@ document.querySelectorAll('[data-title]').forEach((b) => b.addEventListener('cli
 }));
 const SHARE_TEXT = 'ミチカタ｜道路の形だけで市区町村を当てるゲーム';
 $('helpBtn').addEventListener('click', () => {
-  $('xShare').href = 'https://x.com/intent/post?text=' + encodeURIComponent(SHARE_TEXT) + '&url=' + encodeURIComponent(pageUrl());
+  setX('xShare', SHARE_TEXT);
   $('webShareLabel').textContent = '共有';
   $('help').showModal();
 });
