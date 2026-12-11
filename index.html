@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-W2K2BWHW"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ミチカタ｜道路だけの地図から市区町村を当てるゲーム</title>
+<meta name="description" content="道路網だけが描かれた地図を見て、どこの市区町村かを当てる無料のブラウザゲーム。都道府県庁を当てる「かんたん」から、町村も出題されてヒントのない「激ムズ」まで4つのモードがあります。外すと、正解までの距離と方角がわかります。">
+<link rel="canonical" href="https://road.ebii.net/">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="theme-color" content="#F3F5F1">
+<meta name="author" content="s__hrimp">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ミチカタ">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:url" content="https://road.ebii.net/">
+<meta property="og:title" content="ミチカタ｜道路だけの地図から市区町村を当てるゲーム">
+<meta property="og:description" content="道路網だけが描かれた地図を見て、どこの市区町村かを当てる無料のブラウザゲーム。都道府県庁を当てる「かんたん」から、町村も出題されてヒントのない「激ムズ」まで4つのモードがあります。外すと、正解までの距離と方角がわかります。">
+<meta property="og:image" content="https://road.ebii.net/ogp.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ミチカタのロゴと、道路だけで描かれた街の地図">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@s__hrimp">
+<meta name="twitter:creator" content="@s__hrimp">
+<meta name="twitter:title" content="ミチカタ｜道路だけの地図から市区町村を当てるゲーム">
+<meta name="twitter:description" content="道路網だけが描かれた地図を見て、どこの市区町村かを当てる無料のブラウザゲーム。都道府県庁を当てる「かんたん」から、町村も出題されてヒントのない「激ムズ」まで4つのモードがあります。外すと、正解までの距離と方角がわかります。">
+<meta name="twitter:image" content="https://road.ebii.net/ogp.jpg">
+<meta name="twitter:image:alt" content="ミチカタのロゴと、道路だけで描かれた街の地図">
+<link rel="manifest" href="manifest.webmanifest">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "ミチカタ", "alternateName": "Michikata", "url": "https://road.ebii.net/", "description": "道路網だけが描かれた地図を見て、どこの市区町村かを当てる無料のブラウザゲーム。都道府県庁を当てる「かんたん」から、町村も出題されてヒントのない「激ムズ」まで4つのモードがあります。外すと、正解までの距離と方角がわかります。", "applicationCategory": "GameApplication", "genre": ["地理クイズ", "地図ゲーム"], "operatingSystem": "Web", "browserRequirements": "JavaScript を有効にしてください", "inLanguage": "ja", "isAccessibleForFree": true, "image": "https://road.ebii.net/ogp.jpg", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "JPY"}, "author": {"@type": "Person", "name": "s__hrimp", "url": "https://x.com/s__hrimp"}}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Inter:wght@500;600&display=swap" rel="stylesheet">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-logo" viewBox="4 2 56 58"><defs><clipPath id="pinClip"><path d="M32 57s-18-15.5-18-31a18 18 0 0 1 36 0c0 15.5-18 31-18 31Z"/></clipPath></defs><g clip-path="url(#pinClip)" fill="none" stroke-linecap="round"><path d="M10 18h44M10 27h44M10 36h44M22 4v56M32 4v56M42 4v56" stroke="#9AA3AD" stroke-width="1.6"/><path d="M4 44 L60 12" stroke="#2459B8" stroke-width="4"/></g><path d="M32 57s-18-15.5-18-31a18 18 0 0 1 36 0c0 15.5-18 31-18 31Z" fill="none" stroke="#1A222C" stroke-width="4.5" stroke-linejoin="round"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.6 1.3c0 1.7-2.1 2-2.1 3.4M12 17h.01"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-zoomout" viewBox="0 0 24 24"><path d="M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6-7-12a7 7 0 0 1 14 0c0 6-7 12-7 12Z"/><circle cx="12" cy="9" r="2.5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c5.5 0 9 6 9 6a16 16 0 0 1-2.6 3.3M6.6 6.7C4.3 8.2 3 12 3 12s3.5 6 9 6c1.6 0 3-.5 4.3-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+  <symbol id="i-xlogo" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+</svg>
+
+<main class="app">
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <div class="map" id="map">
+    <canvas id="cv" aria-label="出題中の道路網" role="img"></canvas>
+    <div class="reveal" id="reveal" hidden><svg class="ic"><use href="#i-pin"/></svg></div>
+    <div class="loading" id="loading" hidden><svg class="ic spin"><use href="#i-route"/></svg><span id="loadingText">道路を読み込み中</span></div>
+    <div class="scale" id="scale"><div class="scale-bar" id="scaleBar"></div><span class="num" id="scaleText">500 m</span></div>
+    <div class="north" aria-label="上が北"><svg class="ic"><use href="#i-arrow"/></svg><span class="num">N</span></div>
+  </div>
+
+  <header class="top">
+    <div class="brand"><svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg><span>ミチカタ</span></div>
+    <div class="stat">
+      <span class="meta"><span class="round" id="roundText"></span><span class="score" title="連続正解数">連続 <b class="num" id="scoreText">0</b></span></span>
+      <button class="icon-btn" id="helpBtn" aria-label="遊び方"><svg class="ic"><use href="#i-help"/></svg></button>
+    </div>
+  </header>
+
+  <section class="sheet" id="sheet" aria-live="polite">
+
+    <!-- start -->
+    <div class="pane" id="paneStart">
+      <h1>この道路、どこの街？</h1>
+      <p class="lead" id="lead">出題は全国の市と東京23区。外すと、正解までの距離と方角が出ます。</p>
+      <div class="seg" role="radiogroup" aria-label="難易度">
+        <button role="radio" aria-checked="false" data-mode="easy"><span class="lv"><svg class="ic"><use href="#i-flag"/></svg>かんたん</span><strong>都道府県庁</strong><span class="num" data-count="easy">—</span></button>
+        <button role="radio" aria-checked="true" data-mode="normal"><span class="lv"><svg class="ic"><use href="#i-pin"/></svg>ふつう</span><strong>市と東京23区</strong><span class="num" data-count="normal">—</span></button>
+        <button role="radio" aria-checked="false" data-mode="hard"><span class="lv"><svg class="ic"><use href="#i-route"/></svg>むずかしい</span><strong>町村も含む</strong><span class="num" data-count="hard">—</span></button>
+        <button role="radio" aria-checked="false" data-mode="extreme"><span class="lv"><svg class="ic"><use href="#i-eyeoff"/></svg>激ムズ</span><strong>ヒントなし</strong><span class="num" data-count="extreme">—</span></button>
+      </div>
+      <button class="primary" id="startBtn" disabled><svg class="ic"><use href="#i-flag"/></svg>はじめる</button>
+      <p class="datamsg" id="dataMsg" hidden><svg class="ic"><use href="#i-file"/></svg><span id="dataMsgText"></span></p>
+    </div>
+
+    <!-- play -->
+    <div class="pane" id="panePlay" hidden>
+      <ol class="guesses" id="guesses"></ol>
+      <form class="ask" id="askForm" autocomplete="off">
+        <ul class="sugg" id="sugg" role="listbox" hidden></ul>
+        <label class="field">
+          <svg class="ic"><use href="#i-search"/></svg>
+          <input id="q" type="text" placeholder="市区町村名を入力" aria-label="都市名" role="combobox" aria-autocomplete="list" aria-controls="sugg" aria-expanded="false" enterkeyhint="send">
+          <span class="pick-pref" id="pickPref" hidden></span>
+        </label>
+        <button class="go" type="submit" aria-label="回答する"><svg class="ic"><use href="#i-send"/></svg></button>
+      </form>
+      <div class="row">
+        <button class="ghost" id="expandBtn"><svg class="ic"><use href="#i-zoomout"/></svg><span class="jp">範囲を広げる</span><span class="num cost" id="expandCost"></span></button>
+        <span class="left">残り <span class="num" id="leftText">6</span> 回</span>
+      </div>
+    </div>
+
+    <!-- round result -->
+    <div class="pane" id="paneRound" hidden>
+      <div class="answer">
+        <svg class="ic big" id="roundIcon"><use href="#i-check"/></svg>
+        <div>
+          <p class="kicker" id="roundVerdict">正解</p>
+          <p class="city"><a class="city-link" id="ansMap" href="https://www.google.com/maps" target="_blank" rel="noopener" title="Googleマップで開く"><span id="ansCity"></span><span class="pref" id="ansPref"></span><svg class="ic ext" aria-label="Googleマップで開く"><use href="#i-ext"/></svg></a></p>
+        </div>
+        <span class="num pts" id="roundPts"></span>
+      </div>
+      <ol class="guesses small" id="roundGuesses"></ol>
+      <div class="row2">
+        <a class="primary xbtn" id="roundX" href="https://x.com/intent/post" target="_blank" rel="noopener"><svg class="ic"><use href="#i-xlogo"/></svg>Xで共有</a>
+        <button class="secondary" id="nextBtn"><svg class="ic"><use href="#i-send"/></svg>次へ</button>
+      </div>
+      <button class="ghost center" data-title><svg class="ic"><use href="#i-route"/></svg>タイトルにもどる</button>
+    </div>
+
+  </section>
+</main>
+
+<dialog id="help" class="help" aria-labelledby="helpTitle">
+  <div class="help-head">
+    <h2 id="helpTitle">遊び方</h2>
+    <button class="icon-btn" id="helpClose" type="button" aria-label="閉じる"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <ol>
+    <li><svg class="ic"><use href="#i-route"/></svg><p>道路網だけが表示されます。緑は高速道路、青は国道、濃い太線は都道府県道です。激ムズでは色分けがありません。</p></li>
+    <li><svg class="ic"><use href="#i-search"/></svg><p>市区町村名を入力して回答します。チャンスは6回です。右上の数字は連続正解数で、外したり、モードを変えたりすると0に戻ります。</p></li>
+    <li><svg class="ic"><use href="#i-arrow"/></svg><p>不正解だと、回答した街から正解までの距離と方角が表示されます（激ムズを除く）。地図の中心は役所・役場、かんたんでは都道府県庁の位置です。</p></li>
+    <li><svg class="ic"><use href="#i-zoomout"/></svg><p>「範囲を広げる」で表示範囲が広がります（6回まで）。</p></li>
+  </ol>
+  <p class="src">道路：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院 ベクトルタイル（道路中心線）</a><br>自治体の位置：<a href="https://amano-tec.com/data/localgovernments.html" target="_blank" rel="noopener">地方公共団体の位置データ（amano-tec）</a></p>
+  <div class="help-foot">
+    <div class="share-row">
+      <a class="share-btn" id="xShare" href="https://x.com/intent/post" target="_blank" rel="noopener"><svg class="ic"><use href="#i-xlogo"/></svg>ポスト</a>
+      <button class="share-btn" id="webShare" type="button"><svg class="ic"><use href="#i-share"/></svg><span id="webShareLabel">共有</span></button>
+    </div>
+    <nav class="legal" aria-label="規約">
+      <a href="terms.html">利用規約</a>
+      <a href="privacy.html">プライバシーポリシー</a>
+    </nav>
+    <a class="credit" href="https://x.com/s__hrimp" target="_blank" rel="noopener"><svg class="ic"><use href="#i-user"/></svg>制作 @s__hrimp</a>
+  </div>
+</dialog>
+
+<noscript><p style="position:fixed;inset:auto 16px 16px;padding:16px;border-radius:16px;background:#FCFCFA;font-size:14px">ミチカタを遊ぶには JavaScript を有効にしてください。</p></noscript>
+<script src="app.js" defer></script>
+</body>
+</html>
