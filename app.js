@@ -426,7 +426,7 @@ function pick(c) {
 function unpick() { picked = null; $('pickPref').hidden = true; }
 function shake() { const f = $('askForm'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); }
 
-let composing = false, compositionEndedAt = -Infinity, blurTimer = 0;
+let composing = false, compositionEndedAt = -Infinity;
 queryInput.addEventListener('compositionstart', () => { composing = true; });
 queryInput.addEventListener('compositionend', () => { composing = false; compositionEndedAt = performance.now(); });
 queryInput.addEventListener('input', () => { unpick(); renderSugg(); });
@@ -435,6 +435,7 @@ queryInput.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown') { e.preventDefault(); if ($('sugg').hidden) renderSugg(); else moveSugg(1); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); moveSugg(-1); }
   else if (e.key === 'Escape') closeSugg();
+  else if (e.key === 'Enter') { e.preventDefault(); answer(false); }
 });
 // スクロールを始めた指で誤選択しないよう、押下ではなくクリックで確定する。
 $('sugg').addEventListener('mousedown', (e) => {
@@ -443,25 +444,36 @@ $('sugg').addEventListener('mousedown', (e) => {
 $('sugg').addEventListener('click', (e) => {
   const li = e.target.closest('li[data-i]');
   const c = li && sugg.items[+li.dataset.i];
-  if (c) { clearTimeout(blurTimer); pick(c); }
+  if (c) pick(c);
 });
-$('askForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  // iOSではIME確定直後にsubmitが発生する場合がある。
-  if (composing || (document.activeElement === queryInput && performance.now() - compositionEndedAt < 100)) return;
-  if (picked) { submitGuess(picked); return; }
-  if (!queryInput.value.trim()) return;
+function answer(explicit) {
+  if (!game || game.r.done) return;
+  // ボタンの明示的な操作はIMEのEnter確定とは区別する。
+  if (!explicit && (composing || performance.now() - compositionEndedAt < 100)) return;
+  if (explicit && composing) { queryInput.blur(); composing = false; }
+  if (picked && queryInput.value === picked.name) { submitGuess(picked); return; }
+  if (!queryInput.value.trim()) { shake(); return; }
   if ($('sugg').hidden || !sugg.items.length) renderSugg();
   const c = sugg.items[sugg.idx];
-  if (c) pick(c); else shake();
+  if (!c) { shake(); return; }
+  // 回答ボタンは選択中の候補を直接送信。Enterは従来どおり選択→送信。
+  if (explicit) submitGuess(c); else pick(c);
+}
+const answerBtn = $('answerBtn');
+// フォーカスを奪ってキーボードを閉じると、click前にボタンが移動する。
+answerBtn.addEventListener('pointerdown', (e) => {
+  if (document.activeElement === queryInput && e.isPrimary && e.button === 0) e.preventDefault();
 });
-queryInput.addEventListener('focus', () => clearTimeout(blurTimer));
-queryInput.addEventListener('blur', () => {
-  clearTimeout(blurTimer);
-  blurTimer = setTimeout(() => {
-    if (document.activeElement !== queryInput) closeSugg();
-  }, 200);
+answerBtn.addEventListener('click', (e) => { e.preventDefault(); answer(true); });
+$('askForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  answer(false);
 });
+// 候補タップ中にblurでリストを消さない。フォーム外の操作で閉じる。
+document.addEventListener('pointerdown', (e) => {
+  if (!$('askForm').contains(e.target)) closeSugg();
+});
+queryInput.addEventListener('blur', () => { composing = false; });
 
 /* ---------- ボタン ---------- */
 const LEADS = {
