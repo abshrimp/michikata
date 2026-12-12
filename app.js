@@ -100,10 +100,43 @@ function pump() {
   }
 }
 
+const app = document.querySelector('.app');
+const queryInput = $('q');
+const touchInput = matchMedia('(any-pointer: coarse)');
+let viewportFrame = 0, viewportWidth = 0, restingHeight = 0;
+function syncViewport() {
+  viewportFrame = 0;
+  const vv = window.visualViewport;
+  // ピンチズーム中はレイアウトを追従させず、ブラウザ本来の拡大操作を残す。
+  if (vv && Math.abs(vv.scale - 1) > 0.02) return;
+  const w = Math.round(vv ? vv.width : document.documentElement.clientWidth);
+  const h = Math.round(vv ? vv.height : window.innerHeight);
+  const top = Math.max(0, Math.round(vv ? vv.offsetTop : 0));
+  if (w < 1 || h < 1) return;
+  if (Math.abs(w - viewportWidth) > 40) { viewportWidth = w; restingHeight = h; }
+  const focused = document.activeElement === queryInput;
+  const wasOpen = app.classList.contains('keyboard-open');
+  if (!focused && !wasOpen) restingHeight = Math.max(restingHeight, h);
+  const keyboard = (focused || wasOpen) &&
+    Math.max(restingHeight, document.documentElement.clientHeight) - h > 100;
+  app.style.setProperty('--app-height', h + 'px');
+  app.style.setProperty('--app-top', top + 'px');
+  app.classList.toggle('keyboard-open', keyboard);
+  schedule();
+}
+function requestViewport() {
+  if (!viewportFrame) viewportFrame = requestAnimationFrame(syncViewport);
+}
 function visibleRect() {
-  const w = cv.clientWidth, h = cv.clientHeight, sheet = $('sheet').getBoundingClientRect();
-  if (w >= 900) return { x: sheet.right, y: 60, w: w - sheet.right, h: h - 60 };
-  return { x: 0, y: 56, w, h: Math.max(160, sheet.top - 56) };
+  const w = cv.clientWidth, h = cv.clientHeight;
+  const sheet = $('sheet').getBoundingClientRect(), bounds = app.getBoundingClientRect();
+  if (w >= 900 && !app.classList.contains('keyboard-open')) {
+    const right = sheet.right - bounds.left;
+    return { x: right, y: 60, w: Math.max(1, w - right), h: Math.max(1, h - 60) };
+  }
+  // 入力候補の増減で地図の縮尺や中心が跳ねないようにする。
+  const bottom = app.classList.contains('keyboard-open') ? h - 72 : sheet.top - bounds.top;
+  return { x: 0, y: 56, w, h: Math.max(1, bottom - 56) };
 }
 function setView(lat, lon, km) { view = { lat, lon, km }; schedule(); }
 function schedule() { if (!drawPending) { drawPending = true; requestAnimationFrame(draw); } }
@@ -181,9 +214,15 @@ function draw() {
   const pin = $('reveal');
   if (!pin.hidden) { pin.style.left = cx + 'px'; pin.style.top = cy + 'px'; }
 }
-addEventListener('resize', schedule);
+addEventListener('resize', requestViewport);
 new ResizeObserver(schedule).observe(cv);
-if (window.visualViewport) visualViewport.addEventListener('resize', schedule);
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', requestViewport);
+  visualViewport.addEventListener('scroll', requestViewport);
+}
+queryInput.addEventListener('focus', requestViewport);
+queryInput.addEventListener('blur', requestViewport);
+syncViewport();
 new ResizeObserver(() => {
   document.querySelector('.app').style.setProperty('--sheet-h', $('sheet').offsetHeight + 'px');
   schedule();
@@ -259,7 +298,8 @@ function submitGuess(c) {
   if (r.done || !c || r.guesses.some((g) => g.c === c)) return;
   const ok = c === r.answer;
   r.guesses.push({ c, ok, km: distKm(c, r.answer), deg: bearing(c, r.answer) });
-  $('q').value = ''; unpick(); closeSugg();
+  if (touchInput.matches || app.classList.contains('keyboard-open')) queryInput.blur();
+  queryInput.value = ''; unpick(); closeSugg();
   if (ok || triesLeft(r) <= 0) endRound(ok); else renderPlay();
 }
 function endRound(ok) {
@@ -366,41 +406,62 @@ function moveSugg(d) {
   if (!sugg.items.length) return;
   sugg.idx = (sugg.idx + d + sugg.items.length) % sugg.items.length;
   [...$('sugg').children].forEach((li, i) => li.setAttribute('aria-selected', i === sugg.idx));
-  $('sugg').children[sugg.idx].scrollIntoView({ block: 'nearest' });
+  const list = $('sugg'), option = list.children[sugg.idx];
+  const box = list.getBoundingClientRect(), item = option.getBoundingClientRect();
+  if (item.top < box.top) list.scrollTop += item.top - box.top;
+  else if (item.bottom > box.bottom) list.scrollTop += item.bottom - box.bottom;
   $('q').setAttribute('aria-activedescendant', 's' + sugg.idx);
 }
 function closeSugg() { $('sugg').hidden = true; sugg.items = []; $('q').setAttribute('aria-expanded', 'false'); $('q').removeAttribute('aria-activedescendant'); }
 
 function pick(c) {
+  // タッチ操作では候補選択でキーボードを閉じ、地図と回答ボタンに戻す。
+  if (touchInput.matches || app.classList.contains('keyboard-open')) queryInput.blur();
   picked = c;
-  $('q').value = c.name;
+  queryInput.value = c.name;
   $('pickPref').textContent = c.pref; $('pickPref').hidden = false;
-  closeSugg(); $('q').focus();
+  closeSugg();
+  if (!touchInput.matches) queryInput.focus({ preventScroll: true });
 }
 function unpick() { picked = null; $('pickPref').hidden = true; }
 function shake() { const f = $('askForm'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); }
 
-$('q').addEventListener('input', () => { unpick(); renderSugg(); });
-$('q').addEventListener('keydown', (e) => {
-  if (e.isComposing) return;
+let composing = false, compositionEndedAt = -Infinity, blurTimer = 0;
+queryInput.addEventListener('compositionstart', () => { composing = true; });
+queryInput.addEventListener('compositionend', () => { composing = false; compositionEndedAt = performance.now(); });
+queryInput.addEventListener('input', () => { unpick(); renderSugg(); });
+queryInput.addEventListener('keydown', (e) => {
+  if (composing || e.isComposing || e.keyCode === 229) return;
   if (e.key === 'ArrowDown') { e.preventDefault(); if ($('sugg').hidden) renderSugg(); else moveSugg(1); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); moveSugg(-1); }
   else if (e.key === 'Escape') closeSugg();
 });
-// 候補を選ぶと回答欄に入るだけ。送信は回答ボタンかEnterでもう一度
-$('sugg').addEventListener('pointerdown', (e) => {
+// スクロールを始めた指で誤選択しないよう、押下ではなくクリックで確定する。
+$('sugg').addEventListener('mousedown', (e) => {
+  if (e.target.closest('li[data-i]')) e.preventDefault();
+});
+$('sugg').addEventListener('click', (e) => {
   const li = e.target.closest('li[data-i]');
-  if (li) { e.preventDefault(); pick(sugg.items[+li.dataset.i]); }
+  const c = li && sugg.items[+li.dataset.i];
+  if (c) { clearTimeout(blurTimer); pick(c); }
 });
 $('askForm').addEventListener('submit', (e) => {
   e.preventDefault();
+  // iOSではIME確定直後にsubmitが発生する場合がある。
+  if (composing || (document.activeElement === queryInput && performance.now() - compositionEndedAt < 100)) return;
   if (picked) { submitGuess(picked); return; }
-  if (!$('q').value.trim()) return;
+  if (!queryInput.value.trim()) return;
   if ($('sugg').hidden || !sugg.items.length) renderSugg();
   const c = sugg.items[sugg.idx];
   if (c) pick(c); else shake();
 });
-$('q').addEventListener('blur', () => setTimeout(closeSugg, 150));
+queryInput.addEventListener('focus', () => clearTimeout(blurTimer));
+queryInput.addEventListener('blur', () => {
+  clearTimeout(blurTimer);
+  blurTimer = setTimeout(() => {
+    if (document.activeElement !== queryInput) closeSugg();
+  }, 200);
+});
 
 /* ---------- ボタン ---------- */
 const LEADS = {
