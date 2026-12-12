@@ -51,7 +51,7 @@ async function loadData() {
 const cv = $('cv'), ctx = cv.getContext('2d');
 const tiles = new Map();   // key -> {state:'load'|'ok'|'fail', lines:{local,pref,nat,hwy}}
 const queue = [];
-let active = 0, view = null, drawPending = false;
+let active = 0, view = null, drawPending = false, tileRevision = 0, lastDrawKey = '';
 
 const lon2px = (lon) => (lon + 180) / 360 * 256 * 2 ** Z;
 const lat2px = (lat) => { const r = lat * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 256 * 2 ** Z; };
@@ -96,47 +96,106 @@ function pump() {
       .then((r) => r.status === 404 ? { features: [] } : r.ok ? r.json() : Promise.reject(r.status))
       .then((j) => { job.t.lines = parseTile(j); job.t.state = 'ok'; })
       .catch(() => { job.t.state = 'fail'; })
-      .finally(() => { active--; pump(); schedule(); });
+      .finally(() => { active--; tileRevision++; pump(); schedule(); });
   }
 }
 
 const app = document.querySelector('.app');
 const queryInput = $('q');
 const touchInput = matchMedia('(any-pointer: coarse)');
-let viewportFrame = 0, viewportWidth = 0, restingHeight = 0;
+const mobileInput = () => touchInput.matches || navigator.maxTouchPoints > 0;
+let viewportFrame = 0, viewportPoll = 0, viewportPollUntil = 0, inputGesture = false;
+let viewportState = { width: 0, baseline: 0, compact: false, recoveredAt: null };
+let focusUntil = 0, blurUntil = 0, frozenMapRect = null, appliedLayout = '';
+
+// 純粋な状態遷移。Safari/WKWebViewではresize/scrollの通知順と値が一致しないことがある。
+function nextViewport(state, sample, now) {
+  const { width, height, layoutHeight, offsetTop, focused, mobile, opening, closing } = sample;
+  const rotated = Math.abs(width - state.width) > 40;
+  let baseline = rotated || !state.baseline ? height : state.baseline;
+  let recoveredAt = rotated ? null : state.recoveredAt;
+  const threshold = Math.max(64, baseline * 0.12);
+  const reduced = baseline - height > threshold || (focused && layoutHeight - height > threshold);
+  // キーボードの縮小・復帰が一瞬揺れても、モードを頻繁に切り替えない。
+  if (reduced) recoveredAt = null;
+  else if (recoveredAt === null) recoveredAt = now;
+  const recovered = recoveredAt !== null && now - recoveredAt >= 140;
+  let compact = focused
+    ? reduced || (mobile && opening) || (state.compact && !recovered && !rotated)
+    : (state.compact && (closing || (!recovered && !rotated)));
+  if (!focused && !compact) baseline = height;
+  if (focused && !compact && recovered && !reduced) baseline = height;
+  // 閉じた後の古いoffsetTopを無条件で適用しない。縮小時も有効範囲内に制限する。
+  const top = compact || (focused && reduced)
+    ? Math.min(Math.max(0, offsetTop), Math.max(0, layoutHeight - height, baseline - height))
+    : 0;
+  return { width, baseline, compact, recoveredAt, height, top };
+}
 function syncViewport() {
   viewportFrame = 0;
+  // タップ・スクロールの途中に対象が移動することを防ぐ。
+  if (inputGesture) return;
   const vv = window.visualViewport;
-  // ピンチズーム中はレイアウトを追従させず、ブラウザ本来の拡大操作を残す。
   if (vv && Math.abs(vv.scale - 1) > 0.02) return;
-  const w = Math.round(vv ? vv.width : document.documentElement.clientWidth);
-  const h = Math.round(vv ? vv.height : window.innerHeight);
-  const top = Math.max(0, Math.round(vv ? vv.offsetTop : 0));
-  if (w < 1 || h < 1) return;
-  if (Math.abs(w - viewportWidth) > 40) { viewportWidth = w; restingHeight = h; }
+  const width = Math.round(vv ? vv.width : document.documentElement.clientWidth);
+  const height = Math.round(vv ? vv.height : window.innerHeight);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) return;
+  const now = performance.now();
   const focused = document.activeElement === queryInput;
-  const wasOpen = app.classList.contains('keyboard-open');
-  if (!focused && !wasOpen) restingHeight = Math.max(restingHeight, h);
-  const keyboard = (focused || wasOpen) &&
-    Math.max(restingHeight, document.documentElement.clientHeight) - h > 100;
-  app.style.setProperty('--app-height', h + 'px');
-  app.style.setProperty('--app-top', top + 'px');
-  app.classList.toggle('keyboard-open', keyboard);
-  schedule();
+  const state = nextViewport(viewportState, {
+    width, height, layoutHeight: Math.max(height, document.documentElement.clientHeight),
+    offsetTop: Math.round(vv && Number.isFinite(vv.offsetTop) ? vv.offsetTop : 0),
+    focused, mobile: mobileInput(), opening: now < focusUntil, closing: now < blurUntil
+  }, now);
+  if (state.compact && !viewportState.compact) frozenMapRect = visibleRect();
+  if (!state.compact) frozenMapRect = null;
+  viewportState = state;
+  const mapHeight = state.compact ? Math.max(height, state.baseline) : height;
+  const key = [height, state.top, mapHeight, state.compact].join('/');
+  if (key !== appliedLayout) {
+    appliedLayout = key;
+    app.style.setProperty('--app-height', height + 'px');
+    app.style.setProperty('--app-top', state.top + 'px');
+    app.style.setProperty('--map-height', mapHeight + 'px');
+    app.classList.toggle('keyboard-open', state.compact);
+    schedule();
+  }
+  // WebKitのキーボード終了後に残ったroot scrollを、入力を邪魔しない時だけ復元する。
+  if (!focused && !state.compact && (window.scrollX || window.scrollY)) window.scrollTo(0, 0);
 }
 function requestViewport() {
   if (!viewportFrame) viewportFrame = requestAnimationFrame(syncViewport);
 }
+function settleViewport(ms = 800) {
+  viewportPollUntil = Math.max(viewportPollUntil, performance.now() + ms);
+  requestViewport();
+  if (viewportPoll) return;
+  viewportPoll = setInterval(() => {
+    requestViewport();
+    if (performance.now() >= viewportPollUntil) {
+      clearInterval(viewportPoll); viewportPoll = 0;
+    }
+  }, 40);
+}
+function beginInput() {
+  focusUntil = performance.now() + 650;
+  blurUntil = 0;
+  settleViewport();
+}
+function endInput() {
+  focusUntil = 0;
+  blurUntil = performance.now() + 320;
+  settleViewport();
+}
 function visibleRect() {
   const w = cv.clientWidth, h = cv.clientHeight;
+  if (frozenMapRect) return frozenMapRect;
   const sheet = $('sheet').getBoundingClientRect(), bounds = app.getBoundingClientRect();
-  if (w >= 900 && !app.classList.contains('keyboard-open')) {
+  if (w >= 900) {
     const right = sheet.right - bounds.left;
     return { x: right, y: 60, w: Math.max(1, w - right), h: Math.max(1, h - 60) };
   }
-  // 入力候補の増減で地図の縮尺や中心が跳ねないようにする。
-  const bottom = app.classList.contains('keyboard-open') ? h - 72 : sheet.top - bounds.top;
-  return { x: 0, y: 56, w, h: Math.max(1, bottom - 56) };
+  return { x: 0, y: 56, w, h: Math.max(1, sheet.top - bounds.top - 56) };
 }
 function setView(lat, lon, km) { view = { lat, lon, km }; schedule(); }
 function schedule() { if (!drawPending) { drawPending = true; requestAnimationFrame(draw); } }
@@ -145,11 +204,15 @@ function draw() {
   drawPending = false;
   // キャンバスの実際の表示サイズで描く（iOSのキーボード開閉で innerHeight だけが変わっても縦横比が崩れないように）
   const dpr = Math.min(devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight;
+  if (!view || !W || !H) return;
+  const vr = visibleRect();
+  const key = [W, H, dpr, vr.x, vr.y, vr.w, vr.h, view.lat, view.lon, view.km,
+    game ? game.mode : mode, tileRevision, $('reveal').hidden].join('/');
+  if (key === lastDrawKey) return;
+  lastDrawKey = key;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
-  if (!view) return;
-  const vr = visibleRect();
   const cx = vr.x + vr.w / 2, cy = vr.y + vr.h / 2;
   const side = Math.min(vr.w, vr.h) * 0.92;                     // 表示範囲 km がこの幅に収まる
   const pxPerM = side / (view.km * 1000);
@@ -214,14 +277,20 @@ function draw() {
   const pin = $('reveal');
   if (!pin.hidden) { pin.style.left = cx + 'px'; pin.style.top = cy + 'px'; }
 }
-addEventListener('resize', requestViewport);
+addEventListener('resize', () => settleViewport());
+addEventListener('orientationchange', () => settleViewport(1200));
+addEventListener('pageshow', () => settleViewport());
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) settleViewport();
+});
 new ResizeObserver(schedule).observe(cv);
 if (window.visualViewport) {
-  visualViewport.addEventListener('resize', requestViewport);
-  visualViewport.addEventListener('scroll', requestViewport);
+  visualViewport.addEventListener('resize', () => settleViewport(300));
+  visualViewport.addEventListener('scroll', () => settleViewport(300));
 }
-queryInput.addEventListener('focus', requestViewport);
-queryInput.addEventListener('blur', requestViewport);
+queryInput.addEventListener('focus', beginInput);
+queryInput.addEventListener('pointerdown', beginInput);
+queryInput.addEventListener('blur', endInput);
 syncViewport();
 new ResizeObserver(() => {
   document.querySelector('.app').style.setProperty('--sheet-h', $('sheet').offsetHeight + 'px');
@@ -258,9 +327,9 @@ function startRound() {
   $('reveal').hidden = true;
   setView(a.lat, a.lon, LEVELS[0]);
   show('panePlay');
-  $('q').value = ''; $('q').placeholder = game.M.ph; unpick(); closeSugg();
+  settledValue = ''; queryInput.value = ''; queryInput.placeholder = game.M.ph; unpick(); closeSugg();
   renderPlay();
-  if (matchMedia('(hover:hover)').matches) $('q').focus();
+  if (!mobileInput() && matchMedia('(hover:hover)').matches) queryInput.focus({ preventScroll: true });
 }
 function bearing(a, b) {
   const r = Math.PI / 180, y = Math.sin((b.lon - a.lon) * r) * Math.cos(b.lat * r);
@@ -298,8 +367,8 @@ function submitGuess(c) {
   if (r.done || !c || r.guesses.some((g) => g.c === c)) return;
   const ok = c === r.answer;
   r.guesses.push({ c, ok, km: distKm(c, r.answer), deg: bearing(c, r.answer) });
-  if (touchInput.matches || app.classList.contains('keyboard-open')) queryInput.blur();
-  queryInput.value = ''; unpick(); closeSugg();
+  settleInput('');
+  unpick(); closeSugg();
   if (ok || triesLeft(r) <= 0) endRound(ok); else renderPlay();
 }
 function endRound(ok) {
@@ -321,7 +390,7 @@ function endRound(ok) {
   setView(r.answer.lat, r.answer.lon, LEVELS[Math.max(r.level, 1)]);
   show('paneRound');
   renderHeader();
-  $('nextBtn').focus();
+  if (!mobileInput()) $('nextBtn').focus({ preventScroll: true });
 }
 function next() {
   game.i++; game.n++;
@@ -414,28 +483,38 @@ function moveSugg(d) {
 }
 function closeSugg() { $('sugg').hidden = true; sugg.items = []; $('q').setAttribute('aria-expanded', 'false'); $('q').removeAttribute('aria-activedescendant'); }
 
-function pick(c) {
-  // 候補確定後に遅れて届くIMEのinputで選択が解除されないようにする。
-  const closeKeyboard = touchInput.matches || app.classList.contains('keyboard-open');
-  if (closeKeyboard) queryInput.blur();
+// 入力中と確定済みを分け、blur後に届くIMEイベントから確定値を守る。
+let composing = false, compositionEndedAt = -Infinity, settledValue = null;
+function settleInput(value) {
+  settledValue = value;
+  if (mobileInput() || app.classList.contains('keyboard-open')) queryInput.blur();
   composing = false;
+  queryInput.value = value;
+}
+function pick(c) {
+  settleInput(c.name);
   picked = c;
-  queryInput.value = c.name;
   $('pickPref').textContent = c.pref; $('pickPref').hidden = false;
   closeSugg();
-  if (!closeKeyboard) queryInput.focus({ preventScroll: true });
+  if (!mobileInput() && !app.classList.contains('keyboard-open')) {
+    queryInput.focus({ preventScroll: true });
+  }
 }
 function unpick() { picked = null; $('pickPref').hidden = true; }
 function shake() { const f = $('askForm'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); }
 
-let composing = false, compositionEndedAt = -Infinity;
-queryInput.addEventListener('compositionstart', () => { composing = true; });
-queryInput.addEventListener('compositionend', () => { composing = false; compositionEndedAt = performance.now(); });
+queryInput.addEventListener('focus', () => { settledValue = null; composing = false; });
+queryInput.addEventListener('compositionstart', () => { composing = true; settledValue = null; });
+queryInput.addEventListener('compositionend', () => {
+  composing = false; compositionEndedAt = performance.now();
+  if (settledValue !== null && document.activeElement !== queryInput) queryInput.value = settledValue;
+});
 queryInput.addEventListener('input', () => {
-  if (picked && (document.activeElement !== queryInput || queryInput.value === picked.name)) {
-    queryInput.value = picked.name;
+  if (settledValue !== null && document.activeElement !== queryInput) {
+    queryInput.value = settledValue;
     return;
   }
+  settledValue = null;
   unpick(); renderSugg();
 });
 queryInput.addEventListener('keydown', (e) => {
@@ -445,76 +524,86 @@ queryInput.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') closeSugg();
   else if (e.key === 'Enter') { e.preventDefault(); answer(false); }
 });
-// iOSでは候補のclickより先に入力欄がblurし、一覧が移動することがある。
-// pointerdownで候補と座標を保持し、移動していないpointerupだけを選択として扱う。
-const suggestionList = $('sugg');
-const TAP_SLOP = 10;
-let suggestionTap = null;
-function movedBeyondTap(tap, e) {
-  return Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > TAP_SLOP;
+
+// タッチとマウスの経路を分離。タッチは指を離した瞬間に確定し、合成clickを重複処理しない。
+// touchstart/moveではpreventDefaultしないので、候補のネイティブスクロールを阻害しない。
+function bindTap(target, resolve, activate) {
+  let tap = null, suppressClickUntil = -Infinity;
+  const slop = 12;
+  const moved = (t, p) => Math.hypot(p.clientX - t.x, p.clientY - t.y) > slop;
+  function release() {
+    tap = null;
+    inputGesture = false;
+    requestViewport();
+  }
+  target.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) { if (tap) release(); return; }
+    const action = resolve(e.target);
+    if (!action) return;
+    const p = e.changedTouches[0];
+    tap = { id: p.identifier, x: p.clientX, y: p.clientY, action, moved: false, at: performance.now() };
+    inputGesture = true;
+  }, { passive: true });
+  target.addEventListener('touchmove', (e) => {
+    if (!tap) return;
+    const p = Array.from(e.changedTouches).find(t => t.identifier === tap.id);
+    if (e.touches.length > 1 || (p && moved(tap, p))) {
+      tap.moved = true;
+      // スクロール開始後は画面更新を再開できる。
+      inputGesture = false;
+      requestViewport();
+    }
+  }, { passive: true });
+  target.addEventListener('touchcancel', () => { if (tap) release(); }, { passive: true });
+  target.addEventListener('touchend', (e) => {
+    if (!tap) return;
+    const p = Array.from(e.changedTouches).find(t => t.identifier === tap.id);
+    if (!p) return;
+    const t = tap;
+    suppressClickUntil = performance.now() + 700;
+    const valid = !t.moved && !moved(t, p) && e.touches.length === 0 && performance.now() - t.at < 900;
+    if (valid && e.cancelable) e.preventDefault();
+    // アクションが終わるまではviewportの補正を保留する。
+    try { if (valid) activate(t.action); } finally { release(); }
+  }, { passive: false });
+  target.addEventListener('mousedown', (e) => {
+    if (e.button === 0 && resolve(e.target)) e.preventDefault();
+  });
+  target.addEventListener('click', (e) => {
+    // キーボード・支援技術のclick(detail=0)は通常どおり扱う。
+    if (e.detail !== 0 && (performance.now() < suppressClickUntil || e.sourceCapabilities?.firesTouchEvents)) {
+      e.preventDefault(); return;
+    }
+    const action = resolve(e.target);
+    if (action) { e.preventDefault(); activate(action); }
+  });
+  window.addEventListener('blur', () => { if (tap) release(); });
 }
-suggestionList.addEventListener('pointerdown', (e) => {
-  if (!e.isPrimary || e.button !== 0) return;
-  const li = e.target.closest('li[data-i]');
-  const c = li && sugg.items[+li.dataset.i];
-  if (!c) return;
-  suggestionTap = { id: e.pointerId, x: e.clientX, y: e.clientY, c, moved: false };
-  // フォーカスの移動だけを抑える。pan-yによるネイティブスクロールは維持する。
-  e.preventDefault();
-  try { suggestionList.setPointerCapture(e.pointerId); } catch (_) {}
+const suggestionList = $('sugg');
+bindTap(suggestionList, (target) => {
+  const li = target.closest('li[data-i]');
+  return li && sugg.items[+li.dataset.i];
+}, (city) => {
+  if (!game || game.r.done || !game.pool.has(city) || game.r.guesses.some(g => g.c === city)) return;
+  pick(city);
 });
-suggestionList.addEventListener('pointermove', (e) => {
-  if (suggestionTap && suggestionTap.id === e.pointerId && movedBeyondTap(suggestionTap, e)) suggestionTap.moved = true;
-});
-suggestionList.addEventListener('pointercancel', (e) => {
-  if (suggestionTap && suggestionTap.id === e.pointerId) suggestionTap = null;
-});
-suggestionList.addEventListener('lostpointercapture', (e) => {
-  if (suggestionTap && suggestionTap.id === e.pointerId) suggestionTap = null;
-});
-suggestionList.addEventListener('pointerup', (e) => {
-  const tap = suggestionTap;
-  if (!tap || tap.id !== e.pointerId) return;
-  suggestionTap = null;
-  if (tap.moved || movedBeyondTap(tap, e) || suggestionList.hidden || !sugg.items.includes(tap.c)) return;
-  e.preventDefault();
-  pick(tap.c);
-});
-suggestionList.addEventListener('mousedown', (e) => {
-  if (e.target.closest('li[data-i]')) e.preventDefault();
-});
-suggestionList.addEventListener('click', (e) => {
-  // Pointer Eventsで処理済みのタップやスクロールを再度選択しない。
-  if (window.PointerEvent && e.detail !== 0) return;
-  const li = e.target.closest('li[data-i]');
-  const c = li && sugg.items[+li.dataset.i];
-  if (c) pick(c);
-});
+
 function answer(explicit) {
   if (!game || game.r.done) return;
-  // ボタンの明示的な操作はIMEのEnter確定とは区別する。
   if (!explicit && (composing || performance.now() - compositionEndedAt < 100)) return;
-  if (explicit && composing) { queryInput.blur(); composing = false; }
   if (picked && queryInput.value === picked.name) { submitGuess(picked); return; }
   if (!queryInput.value.trim()) { shake(); return; }
-  if ($('sugg').hidden || !sugg.items.length) renderSugg();
+  // IME確定によるblurが候補を変える前に、選んだ候補を取得する。
+  if (suggestionList.hidden || !sugg.items.length) renderSugg();
   const c = sugg.items[sugg.idx];
   if (!c) { shake(); return; }
-  // 回答ボタンは選択中の候補を直接送信。Enterは従来どおり選択→送信。
   if (explicit) submitGuess(c); else pick(c);
 }
 const answerBtn = $('answerBtn');
-// フォーカスを奪ってキーボードを閉じると、click前にボタンが移動する。
-answerBtn.addEventListener('pointerdown', (e) => {
-  if (document.activeElement === queryInput && e.isPrimary && e.button === 0) e.preventDefault();
-});
-answerBtn.addEventListener('click', (e) => { e.preventDefault(); answer(true); });
-$('askForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  answer(false);
-});
-// 候補タップ中にblurでリストを消さない。フォーム外の操作で閉じる。
-document.addEventListener('pointerdown', (e) => {
+bindTap(answerBtn, () => true, () => answer(true));
+$('askForm').addEventListener('submit', (e) => { e.preventDefault(); answer(false); });
+// 操作対象の移動を避けるため、外側のpointerdownではなくclick完了後に閉じる。
+document.addEventListener('click', (e) => {
   if (!$('askForm').contains(e.target)) closeSugg();
 });
 queryInput.addEventListener('blur', () => { composing = false; });

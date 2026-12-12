@@ -40,7 +40,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Inter:wght@500;600&display=swap" rel="stylesheet">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=20261212-3">
+<link rel="stylesheet" href="style.css?v=20261212-4">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -106,7 +106,7 @@
         <ul class="sugg" id="sugg" role="listbox" hidden></ul>
         <label class="field">
           <svg class="ic"><use href="#i-search"/></svg>
-          <input id="q" type="text" placeholder="市区町村名を入力" aria-label="都市名" role="combobox" aria-autocomplete="list" aria-controls="sugg" aria-expanded="false" enterkeyhint="send">
+          <input id="q" type="text" autocapitalize="off" spellcheck="false" autocorrect="off" placeholder="市区町村名を入力" aria-label="都市名" role="combobox" aria-autocomplete="list" aria-controls="sugg" aria-expanded="false" enterkeyhint="send">
           <span class="pick-pref" id="pickPref" hidden></span>
         </label>
         <button class="go" id="answerBtn" type="button" aria-label="回答する"><svg class="ic"><use href="#i-send"/></svg></button>
@@ -164,6 +164,6 @@
 </dialog>
 
 <noscript><p style="position:fixed;inset:auto 16px 16px;padding:16px;border-radius:16px;background:#FCFCFA;font-size:14px">ミチカタを遊ぶには JavaScript を有効にしてください。</p></noscript>
-<script src="app.js?v=20261212-3" defer></script>
+<script src="app.js?v=20261212-4" defer></script>
 </body>
 </html>
