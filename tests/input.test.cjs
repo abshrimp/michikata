@@ -10,8 +10,8 @@ const normal = {"width":390,"height":720,"layoutHeight":720,"offsetTop":0,"focus
 test('delayed keyboard opening, closing, stale offset and rotation', () => {
   let s = next({ width:0, baseline:0, compact:false, recoveredAt:null }, normal, 0);
   assert.equal(s.compact, false);
-  s = next(s,{...normal,focused:true,opening:true},10); assert.equal(s.compact,true);
-  s = next(s,{...normal,focused:true,height:380,offsetTop:90},220); assert.equal(s.top,90);
+  s = next(s,{...normal,focused:true,opening:true},10); assert.equal(s.compact,false);
+  s = next(s,{...normal,focused:true,height:380,offsetTop:90},220); assert.equal(s.compact,true); assert.equal(s.top,0);
   s = next(s,{...normal,height:380,offsetTop:90,closing:true},250); assert.equal(s.compact,true);
   s = next(s,{...normal,offsetTop:90,closing:true},420); assert.equal(s.compact,true);
   s = next(s,{...normal,offsetTop:90},650); assert.equal(s.compact,false); assert.equal(s.top,0);
@@ -73,3 +73,13 @@ for (const [scenario, expected] of [
   [{explicit:true,noMatch:true},['shake']],
   [{explicit:true,value:''},['shake']]
 ]) test('answer: '+JSON.stringify(scenario),()=>assert.deepEqual(runAnswer(scenario),expected));
+
+test('native browser pan never translates the app', () => {
+  let s = next({width:390,baseline:720,compact:false,recoveredAt:null},normal,0);
+  for (const offsetTop of [0,44,88,132,-20,0]) {
+    s=next(s,{...normal,focused:true,height:380,offsetTop},200);
+    assert.equal(s.top,0);
+    assert.equal(s.height,380);
+    assert.equal(s.compact,true);
+  }
+});

@@ -104,13 +104,15 @@ const app = document.querySelector('.app');
 const queryInput = $('q');
 const touchInput = matchMedia('(any-pointer: coarse)');
 const mobileInput = () => touchInput.matches || navigator.maxTouchPoints > 0;
+// 入力欄の祖先をfixedにしない。iOSのネイティブスクロールと座標系を共有する。
+document.documentElement.classList.toggle('native-mobile', mobileInput());
 let viewportFrame = 0, viewportPoll = 0, viewportPollUntil = 0, inputGesture = false;
 let viewportState = { width: 0, baseline: 0, compact: false, recoveredAt: null };
-let focusUntil = 0, blurUntil = 0, frozenMapRect = null, appliedLayout = '';
+let blurUntil = 0, frozenMapRect = null, appliedLayout = '';
 
 // 純粋な状態遷移。Safari/WKWebViewではresize/scrollの通知順と値が一致しないことがある。
 function nextViewport(state, sample, now) {
-  const { width, height, layoutHeight, offsetTop, focused, mobile, opening, closing } = sample;
+  const { width, height, layoutHeight, focused, closing } = sample;
   const rotated = Math.abs(width - state.width) > 40;
   let baseline = rotated || !state.baseline ? height : state.baseline;
   let recoveredAt = rotated ? null : state.recoveredAt;
@@ -121,15 +123,13 @@ function nextViewport(state, sample, now) {
   else if (recoveredAt === null) recoveredAt = now;
   const recovered = recoveredAt !== null && now - recoveredAt >= 140;
   let compact = focused
-    ? reduced || (mobile && opening) || (state.compact && !recovered && !rotated)
+    ? reduced || (state.compact && !recovered && !rotated)
     : (state.compact && (closing || (!recovered && !rotated)));
   if (!focused && !compact) baseline = height;
   if (focused && !compact && recovered && !reduced) baseline = height;
-  // 閉じた後の古いoffsetTopを無条件で適用しない。縮小時も有効範囲内に制限する。
-  const top = compact || (focused && reduced)
-    ? Math.min(Math.max(0, offsetTop), Math.max(0, layoutHeight - height, baseline - height))
-    : 0;
-  return { width, baseline, compact, recoveredAt, height, top };
+  // offsetTopはブラウザ自身のパン量。DOMを同じ量だけ移動すると座標が二重補正される。
+  // 高さだけを追従し、縦位置・カーソル・ヒットテストはブラウザに任せる。
+  return { width, baseline, compact, recoveredAt, height, top: 0 };
 }
 function syncViewport() {
   viewportFrame = 0;
@@ -144,8 +144,7 @@ function syncViewport() {
   const focused = document.activeElement === queryInput;
   const state = nextViewport(viewportState, {
     width, height, layoutHeight: Math.max(height, document.documentElement.clientHeight),
-    offsetTop: Math.round(vv && Number.isFinite(vv.offsetTop) ? vv.offsetTop : 0),
-    focused, mobile: mobileInput(), opening: now < focusUntil, closing: now < blurUntil
+    focused, closing: now < blurUntil
   }, now);
   if (state.compact && (!viewportState.compact || Math.abs(width - viewportState.width) > 40)) {
     frozenMapRect = null;
@@ -154,11 +153,10 @@ function syncViewport() {
   if (!state.compact) frozenMapRect = null;
   viewportState = state;
   const mapHeight = state.compact ? Math.max(height, state.baseline) : height;
-  const key = [height, state.top, mapHeight, state.compact].join('/');
+  const key = [height, mapHeight, state.compact].join('/');
   if (key !== appliedLayout) {
     appliedLayout = key;
     app.style.setProperty('--app-height', height + 'px');
-    app.style.setProperty('--app-top', state.top + 'px');
     app.style.setProperty('--map-height', mapHeight + 'px');
     app.classList.toggle('keyboard-open', state.compact);
     schedule();
@@ -181,12 +179,10 @@ function settleViewport(ms = 800) {
   }, 40);
 }
 function beginInput() {
-  focusUntil = performance.now() + 650;
   blurUntil = 0;
   settleViewport();
 }
 function endInput() {
-  focusUntil = 0;
   blurUntil = performance.now() + 320;
   settleViewport();
 }
@@ -292,7 +288,6 @@ if (window.visualViewport) {
   visualViewport.addEventListener('scroll', () => settleViewport(300));
 }
 queryInput.addEventListener('focus', beginInput);
-queryInput.addEventListener('pointerdown', beginInput);
 queryInput.addEventListener('blur', endInput);
 syncViewport();
 new ResizeObserver(() => {

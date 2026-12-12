@@ -25,7 +25,15 @@ button{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-.app{position:fixed;inset:0;top:var(--app-top,0px);bottom:auto;height:var(--app-height,100%);overflow:hidden}
+.app{position:fixed;inset:0;bottom:auto;height:var(--app-height,100%);overflow:hidden}
+/* モバイルでは通常の文書フローを使う。fixedの祖先と手動オフセットを排除し、
+   WKWebViewのキャレット・ヒットテストと描画を同じ座標系に保つ。 */
+html.native-mobile,html.native-mobile body{overflow:visible;overscroll-behavior:none}
+.native-mobile .app{position:relative;inset:auto;display:flex;flex-direction:column;
+  justify-content:flex-end;height:var(--app-height,100%);overflow:visible}
+.native-mobile .map{height:100%;overflow:hidden;pointer-events:none}
+.native-mobile #cv{height:var(--map-height,100%)}
+.native-mobile #fx{position:absolute}
 .map{position:absolute;inset:0;bottom:auto;height:var(--map-height,100%);overflow:hidden}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 
@@ -61,6 +69,7 @@ button{font:inherit;color:inherit}
 .sheet{position:absolute;left:0;right:0;bottom:0;max-height:78%;overflow:auto;overscroll-behavior:contain;
   padding:18px 16px max(20px,env(safe-area-inset-bottom));border-radius:26px 26px 0 0;
   background:rgba(252,252,250,.97);box-shadow:0 -10px 30px rgba(26,34,44,.10)}
+.native-mobile .sheet{position:relative;inset:auto;width:100%;flex:0 0 auto;margin-top:auto}
 .pane{display:flex;flex-direction:column;gap:14px}
 .pane[hidden]{display:none}
 @media (min-width:900px){
@@ -201,3 +210,11 @@ h1{margin:4px 0 0;font-size:26px;line-height:1.25;font-weight:700;letter-spacing
 }
 .app.keyboard-open .field{grid-column:1}
 .app.keyboard-open .go{grid-column:2}
+/* 入力欄の祖先にネストしたスクロール・クリップ領域を作らない。 */
+.native-mobile .app.keyboard-open .sheet{
+  position:relative;inset:auto;max-height:none;overflow:visible;
+  padding:8px 16px;
+}
+.native-mobile .app.keyboard-open .ask{overflow:visible}
+.native-mobile .shake{animation:input-error .32s}
+@keyframes input-error{50%{opacity:.6}}

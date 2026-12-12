@@ -52,17 +52,32 @@ for (const [name, engine] of Object.entries({chromium,webkit})) {
     await q.fill('きょう');
     await page.locator('#sugg li').first().waitFor();
     const before=await page.locator('#answerBtn').boundingBox();
-    assert.ok(before.y+before.height<=460+1,'answer button is above keyboard');
+    assert.ok(before.y+before.height<=380+1,'answer button is above keyboard without offset compensation');
+    assert.equal(await app.evaluate(el=>el.getBoundingClientRect().top),0);
+    assert.equal(await q.evaluate(el=>{
+      for(let p=el;p;p=p.parentElement)if(getComputedStyle(p).position==='fixed')return true;
+      return false;
+    }),false,'no fixed-position ancestor for input');
     // Tap a candidate using the actual browser touchscreen.
-    await page.locator('#sugg li').filter({hasText:'京都市'}).tap();
-    assert.equal(await q.inputValue(),'京都市');
+    // Verify actual coordinates, not just locator-targeted clicks, on a non-first row.
+    const rows=page.locator('#sugg li');
+    const names=await rows.locator('b').allTextContents();
+    const candidate=names.find((n,i)=>i>0&&n==='京田辺市') || names[1];
+    assert.ok(candidate,'at least two candidates');
+    const option=rows.filter({has:page.locator('b',{hasText:candidate})});
+    const rect=await option.boundingBox();
+    assert.ok(rect);
+    const hit=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest('li')?.querySelector('b')?.textContent,{x:rect.x+rect.width/2,y:rect.y+rect.height/2});
+    assert.equal(hit,candidate);
+    await page.touchscreen.tap(rect.x+rect.width/2,rect.y+rect.height/2);
+    assert.equal(await q.inputValue(),candidate);
     assert.equal(await page.locator('#sugg').isHidden(),true);
     // Late IME event after blur must not reopen the suggestion list.
     await page.evaluate(()=>{
       const q=document.querySelector('#q');q.value='きょうと';
       q.dispatchEvent(new Event('input',{bubbles:true}));
     });
-    assert.equal(await q.inputValue(),'京都市');
+    assert.equal(await q.inputValue(),candidate);
     assert.equal(await page.locator('#sugg').isHidden(),true);
     await page.evaluate(()=>window.setTestViewport(720,80));
     await page.waitForFunction(()=>!document.querySelector('.app').classList.contains('keyboard-open'));
@@ -70,7 +85,7 @@ for (const [name, engine] of Object.entries({chromium,webkit})) {
     await page.locator('#answerBtn').tap();
     await page.waitForFunction(()=>document.querySelector('#leftText').textContent==='5');
     assert.equal(await page.locator('#guesses li').count(),1);
-    assert.match(await page.locator('#guesses li').first().innerText(),/京都市/);
+    assert.ok((await page.locator('#guesses li').first().innerText()).includes(candidate));
     // Answer directly while keyboard is open: one tap, exactly one attempt.
     await q.tap();
     await page.evaluate(()=>window.setTestViewport(390,60));
