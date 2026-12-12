@@ -45,12 +45,18 @@ for (const [name, engine] of Object.entries({chromium,webkit})) {
     await page.goto('http://127.0.0.1:'+server.address().port+'/?tiles=/mock-tiles/{z}/{x}/{y}');
     await page.locator('#startBtn:not([disabled])').tap();
     const q=page.locator('#q'), app=page.locator('.app');
-    await q.tap();
+    await page.locator('#mobileSearch').tap();
     // Delayed notification: polling must pick up new dimensions without a resize event.
     await page.evaluate(()=>window.setTestViewport(380,80,false));
-    await page.waitForFunction(()=>document.querySelector('.app').classList.contains('keyboard-open')&&document.querySelector('.app').clientHeight===380);
+    await page.waitForFunction(()=>document.querySelector('.app').classList.contains('keyboard-open')&&document.querySelector('.app').clientHeight===720);
+    const inputBefore=await q.boundingBox();
     await q.fill('きょう');
     await page.locator('#sugg li').first().waitFor();
+    const inputAfter=await q.boundingBox();
+    assert.equal(inputBefore.y,inputAfter.y,'input must not move when suggestions appear');
+    const listBox=await page.locator('#sugg').boundingBox();
+    assert.ok(listBox.y>=inputAfter.y+inputAfter.height,'suggestions below input');
+    assert.ok(listBox.y+listBox.height<=380,'suggestions in visible viewport');
     const before=await page.locator('#answerBtn').boundingBox();
     assert.ok(before.y+before.height<=380+1,'answer button is above keyboard without offset compensation');
     assert.equal(await app.evaluate(el=>el.getBoundingClientRect().top),0);
@@ -87,7 +93,7 @@ for (const [name, engine] of Object.entries({chromium,webkit})) {
     assert.equal(await page.locator('#guesses li').count(),1);
     assert.ok((await page.locator('#guesses li').first().innerText()).includes(candidate));
     // Answer directly while keyboard is open: one tap, exactly one attempt.
-    await q.tap();
+    await page.locator('#mobileSearch').tap();
     await page.evaluate(()=>window.setTestViewport(390,60));
     await q.fill('こうべ');
     await page.locator('#sugg li').first().waitFor();

@@ -83,3 +83,10 @@ test('native browser pan never translates the app', () => {
     assert.equal(s.compact,true);
   }
 });
+
+const editorLayout = new Function(section('function editorLayout(', '// 純粋な状態遷移。')+';return editorLayout')();
+test('editor keeps document height stable during keyboard open and close',()=>{
+  assert.deepEqual(editorLayout({height:380,baseline:720,compact:true},true,720),{height:720,available:228});
+  assert.deepEqual(editorLayout({height:400,baseline:720,compact:true},false,720),{height:720,available:248});
+  assert.deepEqual(editorLayout({height:720,baseline:720,compact:false},false,720),{height:720,available:568});
+});

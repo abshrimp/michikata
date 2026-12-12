@@ -109,6 +109,11 @@ document.documentElement.classList.toggle('native-mobile', mobileInput());
 let viewportFrame = 0, viewportPoll = 0, viewportPollUntil = 0, inputGesture = false;
 let viewportState = { width: 0, baseline: 0, compact: false, recoveredAt: null };
 let blurUntil = 0, frozenMapRect = null, appliedLayout = '';
+let mobileEditing = false, editorHeight = 0;
+function editorLayout(state, editing, previousHeight) {
+  const height = editing || state.compact ? previousHeight || state.baseline : state.height;
+  return { height, available: Math.max(0, state.height - 152) };
+}
 
 // 純粋な状態遷移。Safari/WKWebViewではresize/scrollの通知順と値が一致しないことがある。
 function nextViewport(state, sample, now) {
@@ -146,23 +151,28 @@ function syncViewport() {
     width, height, layoutHeight: Math.max(height, document.documentElement.clientHeight),
     focused, closing: now < blurUntil
   }, now);
-  if (state.compact && (!viewportState.compact || Math.abs(width - viewportState.width) > 40)) {
+  const mobile = mobileInput();
+  const rotated = Math.abs(width - viewportState.width) > 40;
+  if (!mobile && state.compact && (!viewportState.compact || rotated)) {
     frozenMapRect = null;
     frozenMapRect = visibleRect();
   }
-  if (!state.compact) frozenMapRect = null;
+  if (!mobileEditing && !state.compact) frozenMapRect = null;
   viewportState = state;
-  const mapHeight = state.compact ? Math.max(height, state.baseline) : height;
-  const key = [height, mapHeight, state.compact].join('/');
+  if (mobile && rotated) editorHeight = state.baseline;
+  const layout = mobile ? editorLayout(state, mobileEditing, editorHeight) : {height, available: 0};
+  if (mobile) editorHeight = layout.height;
+  const mapHeight = mobile ? layout.height : state.compact ? Math.max(height, state.baseline) : height;
+  const key = [layout.height, mapHeight, state.compact, layout.available].join('/');
   if (key !== appliedLayout) {
     appliedLayout = key;
-    app.style.setProperty('--app-height', height + 'px');
+    app.style.setProperty('--app-height', layout.height + 'px');
     app.style.setProperty('--map-height', mapHeight + 'px');
+    app.style.setProperty('--editor-available', layout.available + 'px');
     app.classList.toggle('keyboard-open', state.compact);
     schedule();
   }
-  // WebKitのキーボード終了後に残ったroot scrollを、入力を邪魔しない時だけ復元する。
-  if (!focused && !state.compact && (window.scrollX || window.scrollY)) window.scrollTo(0, 0);
+  if (!mobileEditing && !focused && !state.compact && (window.scrollX || window.scrollY)) window.scrollTo(0, 0);
 }
 function requestViewport() {
   if (!viewportFrame) viewportFrame = requestAnimationFrame(syncViewport);
@@ -326,6 +336,7 @@ function startRound() {
   setView(a.lat, a.lon, LEVELS[0]);
   show('panePlay');
   settledValue = ''; queryInput.value = ''; queryInput.placeholder = game.M.ph; unpick(); closeSugg();
+  updateMobileTrigger();
   renderPlay();
   if (!mobileInput() && matchMedia('(hover:hover)').matches) queryInput.focus({ preventScroll: true });
 }
@@ -485,9 +496,11 @@ function closeSugg() { $('sugg').hidden = true; sugg.items = []; $('q').setAttri
 let composing = false, compositionEndedAt = -Infinity, settledValue = null;
 function settleInput(value) {
   settledValue = value;
-  if (mobileInput() || app.classList.contains('keyboard-open')) queryInput.blur();
+  if (mobileEditing) closeMobileEditor();
+  else if (mobileInput() || app.classList.contains('keyboard-open')) queryInput.blur();
   composing = false;
   queryInput.value = value;
+  updateMobileTrigger();
 }
 function pick(c) {
   settleInput(c.name);
@@ -500,6 +513,41 @@ function pick(c) {
 }
 function unpick() { picked = null; $('pickPref').hidden = true; }
 function shake() { const f = $('askForm'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); }
+
+const mobileTrigger = $('mobileSearch');
+function updateMobileTrigger() {
+  mobileTrigger.textContent = queryInput.value || queryInput.placeholder;
+  mobileTrigger.classList.toggle('placeholder', !queryInput.value);
+}
+function openMobileEditor() {
+  if (!mobileInput() || mobileEditing || !game || game.r.done) return;
+  frozenMapRect = visibleRect();
+  editorHeight = app.clientHeight || viewportState.baseline || window.innerHeight;
+  mobileEditing = true;
+  app.classList.add('mobile-editing');
+  if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+  queryInput.focus({preventScroll:true});
+  if (queryInput.value.trim() && !picked) renderSugg();
+  settleViewport();
+}
+function closeMobileEditor() {
+  if (!mobileEditing) return;
+  queryInput.blur();
+  mobileEditing = false;
+  app.classList.remove('mobile-editing');
+  closeSugg();
+  updateMobileTrigger();
+  settleViewport();
+}
+mobileTrigger.addEventListener('click', openMobileEditor);
+$('closeSearch').addEventListener('click', () => {
+  settledValue = null;
+  closeMobileEditor();
+});
+queryInput.closest('.field').addEventListener('click', e => {
+  if (!mobileInput() && e.target !== queryInput) queryInput.focus({preventScroll:true});
+});
+updateMobileTrigger();
 
 queryInput.addEventListener('focus', () => { settledValue = null; composing = false; });
 queryInput.addEventListener('compositionstart', () => {
@@ -605,7 +653,7 @@ bindTap(answerBtn, () => true, () => answer(true));
 $('askForm').addEventListener('submit', (e) => { e.preventDefault(); answer(false); });
 // 操作対象の移動を避けるため、外側のpointerdownではなくclick完了後に閉じる。
 document.addEventListener('click', (e) => {
-  if (!$('askForm').contains(e.target)) closeSugg();
+  if (!$('askForm').contains(e.target) && !mobileEditing) closeSugg();
 });
 queryInput.addEventListener('blur', () => { composing = false; });
 

@@ -196,25 +196,29 @@ h1{margin:4px 0 0;font-size:26px;line-height:1.25;font-weight:700;letter-spacing
 @keyframes pop{0%{transform:scale(.3);opacity:0}100%{transform:scale(1)}}
 .jp{position:relative;top:-.04em}   /* 和文グリフがやや下寄りに出るぶんを補正 */
 
-/* 入力中はパネルを画面下端に固定し、可変なのは候補一覧だけにする。 */
-.app.keyboard-open .sheet{
-  left:0;right:0;bottom:0;width:auto;max-height:100%;
-  padding:8px 16px;border-radius:20px 20px 0 0;overflow:hidden;
-}
-.app.keyboard-open #panePlay{gap:0}
-.app.keyboard-open #guesses,.app.keyboard-open #panePlay>.row,
-.app.keyboard-open .north,.app.keyboard-open .scale{display:none}
-.app.keyboard-open .ask{display:grid;grid-template-columns:minmax(0,1fr) 52px;gap:8px}
-.app.keyboard-open .sugg{
-  grid-column:1/-1;max-height:min(236px,max(0px,calc(var(--app-height,100vh) - 76px)));
-}
-.app.keyboard-open .field{grid-column:1}
-.app.keyboard-open .go{grid-column:2}
-/* 入力欄の祖先にネストしたスクロール・クリップ領域を作らない。 */
-.native-mobile .app.keyboard-open .sheet{
-  position:relative;inset:auto;max-height:none;overflow:visible;
-  padding:8px 16px;
-}
-.native-mobile .app.keyboard-open .ask{overflow:visible}
+
+/* Desktop soft keyboard fallback; mobile uses a stable, in-flow editor. */
+html:not(.native-mobile) .app.keyboard-open .sheet{left:0;right:0;bottom:0;width:auto;max-height:100%;padding:8px 16px;border-radius:20px 20px 0 0;overflow:hidden}
+html:not(.native-mobile) .app.keyboard-open #panePlay{gap:0}
+html:not(.native-mobile) .app.keyboard-open #guesses,html:not(.native-mobile) .app.keyboard-open #panePlay>.row,html:not(.native-mobile) .app.keyboard-open .north,html:not(.native-mobile) .app.keyboard-open .scale{display:none}
+html:not(.native-mobile) .app.keyboard-open .ask{display:grid;grid-template-columns:minmax(0,1fr) 52px;gap:8px}
+html:not(.native-mobile) .app.keyboard-open .sugg{grid-column:1/-1;max-height:min(236px,max(0px,calc(var(--app-height,100vh) - 76px)))}
+html:not(.native-mobile) .app.keyboard-open .field{grid-column:1}
+html:not(.native-mobile) .app.keyboard-open .go{grid-column:2}
+
+.mobile-search,.close-search{display:none}
+.native-mobile .mobile-search{display:block;flex:1;text-align:left;border:0;background:none;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;height:100%;font-size:16px}
+.native-mobile .mobile-search.placeholder{color:#6B7582}
+.native-mobile .app:not(.mobile-editing) #q{display:none}
+.native-mobile .app.mobile-editing .mobile-search{display:none}
+.native-mobile .app.mobile-editing #q{display:block;width:100%;min-width:0;font-size:16px}
+.native-mobile .app.mobile-editing{justify-content:flex-start}
+.native-mobile .app.mobile-editing .sheet{position:relative;inset:auto;margin:64px 0 0;width:100%;max-height:none;overflow:visible;padding:8px 12px 12px;border-radius:0 0 20px 20px;z-index:2}
+.native-mobile .app.mobile-editing #guesses,.native-mobile .app.mobile-editing #panePlay>.row,.native-mobile .app.mobile-editing .north,.native-mobile .app.mobile-editing .scale,.native-mobile .app.mobile-editing .pick-pref{display:none!important}
+.native-mobile .app.mobile-editing .ask{display:grid;grid-template-columns:minmax(0,1fr) 52px 44px;grid-template-rows:52px auto;gap:8px;overflow:visible}
+.native-mobile .app.mobile-editing .field{grid-column:1;grid-row:1}
+.native-mobile .app.mobile-editing .go{grid-column:2;grid-row:1}
+.native-mobile .app.mobile-editing .close-search{grid-column:3;grid-row:1;display:grid;place-items:center;align-self:center;width:44px;height:44px;border:0;border-radius:12px;background:var(--chip);cursor:pointer}
+.native-mobile .app.mobile-editing .sugg{order:0;grid-column:1/-1;grid-row:2;max-height:min(236px,var(--editor-available,180px));overflow:auto;touch-action:pan-y}
 .native-mobile .shake{animation:input-error .32s}
 @keyframes input-error{50%{opacity:.6}}
