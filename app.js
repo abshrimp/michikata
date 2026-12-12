@@ -147,7 +147,10 @@ function syncViewport() {
     offsetTop: Math.round(vv && Number.isFinite(vv.offsetTop) ? vv.offsetTop : 0),
     focused, mobile: mobileInput(), opening: now < focusUntil, closing: now < blurUntil
   }, now);
-  if (state.compact && !viewportState.compact) frozenMapRect = visibleRect();
+  if (state.compact && (!viewportState.compact || Math.abs(width - viewportState.width) > 40)) {
+    frozenMapRect = null;
+    frozenMapRect = visibleRect();
+  }
   if (!state.compact) frozenMapRect = null;
   viewportState = state;
   const mapHeight = state.compact ? Math.max(height, state.baseline) : height;
@@ -504,7 +507,10 @@ function unpick() { picked = null; $('pickPref').hidden = true; }
 function shake() { const f = $('askForm'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); }
 
 queryInput.addEventListener('focus', () => { settledValue = null; composing = false; });
-queryInput.addEventListener('compositionstart', () => { composing = true; settledValue = null; });
+queryInput.addEventListener('compositionstart', () => {
+  if (settledValue !== null && document.activeElement !== queryInput) return;
+  composing = true; settledValue = null;
+});
 queryInput.addEventListener('compositionend', () => {
   composing = false; compositionEndedAt = performance.now();
   if (settledValue !== null && document.activeElement !== queryInput) queryInput.value = settledValue;

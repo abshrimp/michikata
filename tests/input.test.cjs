@@ -17,62 +17,59 @@ test('delayed keyboard opening, closing, stale offset and rotation', () => {
   s = next(s,{...normal,offsetTop:90},650); assert.equal(s.compact,false); assert.equal(s.top,0);
   s = next(s,{...normal,width:720,height:360,layoutHeight:360},800); assert.equal(s.baseline,360);
 });
-const runTap = function(kind
-) {
-let now=0,inputGesture=false,count=0;const performance={now:()=>now},requestViewport=()=>{},window={addEventListener(){}};const events={},target={addEventListener(n,f){events[n]=f}};function bindTap(target, resolve, activate) {
-  let tap = null, suppressClickUntil = -Infinity;
-  const slop = 12;
-  const moved = (t, p) => Math.hypot(p.clientX - t.x, p.clientY - t.y) > slop;
-  function release() {
-    tap = null;
-    inputGesture = false;
-    requestViewport();
-  }
-  target.addEventListener('touchstart', (e) => {
-    if (e.touches.length !== 1) { if (tap) release(); return; }
-    const action = resolve(e.target);
-    if (!action) return;
-    const p = e.changedTouches[0];
-    tap = { id: p.identifier, x: p.clientX, y: p.clientY, action, moved: false, at: performance.now() };
-    inputGesture = true;
-  }, { passive: true });
-  target.addEventListener('touchmove', (e) => {
-    if (!tap) return;
-    const p = Array.from(e.changedTouches).find(t => t.identifier === tap.id);
-    if (e.touches.length > 1 || (p && moved(tap, p))) {
-      tap.moved = true;
-      // スクロール開始後は画面更新を再開できる。
-      inputGesture = false;
-      requestViewport();
-    }
-  }, { passive: true });
-  target.addEventListener('touchcancel', () => { if (tap) release(); }, { passive: true });
-  target.addEventListener('touchend', (e) => {
-    if (!tap) return;
-    const p = Array.from(e.changedTouches).find(t => t.identifier === tap.id);
-    if (!p) return;
-    const t = tap;
-    suppressClickUntil = performance.now() + 700;
-    const valid = !t.moved && !moved(t, p) && e.touches.length === 0 && performance.now() - t.at < 900;
-    if (valid && e.cancelable) e.preventDefault();
-    // アクションが終わるまではviewportの補正を保留する。
-    try { if (valid) activate(t.action); } finally { release(); }
-  }, { passive: false });
-  target.addEventListener('mousedown', (e) => {
-    if (e.button === 0 && resolve(e.target)) e.preventDefault();
-  });
-  target.addEventListener('click', (e) => {
-    // キーボード・支援技術のclick(detail=0)は通常どおり扱う。
-    if (e.detail !== 0 && (performance.now() < suppressClickUntil || e.sourceCapabilities?.firesTouchEvents)) {
-      e.preventDefault(); return;
-    }
-    const action = resolve(e.target);
-    if (action) { e.preventDefault(); activate(action); }
-  });
-  window.addEventListener('blur', () => { if (tap) release(); });
-}
-;bindTap(target,()=>true,()=>count++);const p={identifier:1,clientX:10,clientY:10},e={target:{},touches:[p],changedTouches:[p],cancelable:true,preventDefault(){}};events.touchstart(e);if(kind==="scroll"){events.touchmove({...e,changedTouches:[{...p,clientY:80}]});}if(kind==="cancel")events.touchcancel(e);now=100;events.touchend({...e,touches:[],changedTouches:[kind==="move"?{...p,clientY:90}:p]});if(kind==="ghost"||kind==="scroll")events.click({...e,detail:1});if(kind==="a11y")events.click({...e,detail:0});return [count,inputGesture];
-};
+const runTap = new Function('kind', `
+  let now=0,inputGesture=false,count=0;
+  const performance={now:()=>now},requestViewport=()=>{},window={addEventListener(){}};
+  const events={},target={addEventListener(n,f){events[n]=f}};
+  ${section('function bindTap(', 'const suggestionList =')};
+  bindTap(target,()=>true,()=>count++);
+  const p={identifier:1,clientX:10,clientY:10};
+  const e={target:{},touches:[p],changedTouches:[p],cancelable:true,preventDefault(){}};
+  events.touchstart(e);
+  if(kind==='scroll')events.touchmove({...e,changedTouches:[{...p,clientY:80}]});
+  if(kind==='cancel')events.touchcancel(e);
+  now=100;
+  events.touchend({...e,touches:[],changedTouches:[kind==='move'?{...p,clientY:90}:p]});
+  if(kind==='ghost'||kind==='scroll')events.click({...e,detail:1});
+  if(kind==='a11y')events.click({...e,detail:0});
+  return [count,inputGesture];
+`);
 for (const [kind, count] of [['tap',1],['ghost',1],['scroll',0],['cancel',0],['move',0],['a11y',2]]) {
   test('gesture: '+kind, () => assert.deepEqual(runTap(kind),[count,false]));
 }
+
+test('keyboard dismissed with focus retained', () => {
+  let s = next({width:390,baseline:720,compact:true,recoveredAt:null},
+    {...normal,focused:true,height:720,offsetTop:90},100);
+  assert.equal(s.compact,true);
+  s = next(s,{...normal,focused:true,offsetTop:90},300);
+  assert.equal(s.compact,false);
+  assert.equal(s.top,0);
+});
+test('desktop focus does not enter compact mode', () => {
+  const s = next({width:1200,baseline:800,compact:false,recoveredAt:0},
+    {...normal,width:1200,height:800,layoutHeight:800,focused:true,mobile:false,opening:true},200);
+  assert.equal(s.compact,false);
+});
+const runAnswer = new Function('scenario', `
+  const calls=[],performance={now:()=>1000};
+  const city={name:'京都市'};
+  const game={r:{done:false}},queryInput={value:scenario.value??city.name};
+  const suggestionList={hidden:false},sugg={items:scenario.noMatch?[]:[city],idx:0};
+  const picked=scenario.picked?city:null,composing=!!scenario.composing,
+    compositionEndedAt=scenario.recent?990:-Infinity;
+  const submitGuess=c=>calls.push('submit:'+c.name),pick=c=>calls.push('pick:'+c.name),
+    shake=()=>calls.push('shake'),renderSugg=()=>{};
+  ${section('function answer(explicit)', 'const answerBtn =')};
+  answer(scenario.explicit); return calls;
+`);
+for (const [scenario, expected] of [
+  [{explicit:true,picked:true,composing:true},['submit:京都市']],
+  [{explicit:true,recent:true},['submit:京都市']],
+  [{explicit:false,composing:true},[]],
+  [{explicit:false,recent:true},[]],
+  [{explicit:false},['pick:京都市']],
+  [{explicit:false,picked:true},['submit:京都市']],
+  [{explicit:true,noMatch:true},['shake']],
+  [{explicit:true,value:''},['shake']]
+]) test('answer: '+JSON.stringify(scenario),()=>assert.deepEqual(runAnswer(scenario),expected));
