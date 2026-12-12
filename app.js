@@ -415,13 +415,15 @@ function moveSugg(d) {
 function closeSugg() { $('sugg').hidden = true; sugg.items = []; $('q').setAttribute('aria-expanded', 'false'); $('q').removeAttribute('aria-activedescendant'); }
 
 function pick(c) {
-  // タッチ操作では候補選択でキーボードを閉じ、地図と回答ボタンに戻す。
-  if (touchInput.matches || app.classList.contains('keyboard-open')) queryInput.blur();
+  // 候補確定後に遅れて届くIMEのinputで選択が解除されないようにする。
+  const closeKeyboard = touchInput.matches || app.classList.contains('keyboard-open');
+  if (closeKeyboard) queryInput.blur();
+  composing = false;
   picked = c;
   queryInput.value = c.name;
   $('pickPref').textContent = c.pref; $('pickPref').hidden = false;
   closeSugg();
-  if (!touchInput.matches) queryInput.focus({ preventScroll: true });
+  if (!closeKeyboard) queryInput.focus({ preventScroll: true });
 }
 function unpick() { picked = null; $('pickPref').hidden = true; }
 function shake() { const f = $('askForm'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); }
@@ -429,7 +431,13 @@ function shake() { const f = $('askForm'); f.classList.remove('shake'); void f.o
 let composing = false, compositionEndedAt = -Infinity;
 queryInput.addEventListener('compositionstart', () => { composing = true; });
 queryInput.addEventListener('compositionend', () => { composing = false; compositionEndedAt = performance.now(); });
-queryInput.addEventListener('input', () => { unpick(); renderSugg(); });
+queryInput.addEventListener('input', () => {
+  if (picked && (document.activeElement !== queryInput || queryInput.value === picked.name)) {
+    queryInput.value = picked.name;
+    return;
+  }
+  unpick(); renderSugg();
+});
 queryInput.addEventListener('keydown', (e) => {
   if (composing || e.isComposing || e.keyCode === 229) return;
   if (e.key === 'ArrowDown') { e.preventDefault(); if ($('sugg').hidden) renderSugg(); else moveSugg(1); }
@@ -437,11 +445,47 @@ queryInput.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') closeSugg();
   else if (e.key === 'Enter') { e.preventDefault(); answer(false); }
 });
-// スクロールを始めた指で誤選択しないよう、押下ではなくクリックで確定する。
-$('sugg').addEventListener('mousedown', (e) => {
+// iOSでは候補のclickより先に入力欄がblurし、一覧が移動することがある。
+// pointerdownで候補と座標を保持し、移動していないpointerupだけを選択として扱う。
+const suggestionList = $('sugg');
+const TAP_SLOP = 10;
+let suggestionTap = null;
+function movedBeyondTap(tap, e) {
+  return Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > TAP_SLOP;
+}
+suggestionList.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary || e.button !== 0) return;
+  const li = e.target.closest('li[data-i]');
+  const c = li && sugg.items[+li.dataset.i];
+  if (!c) return;
+  suggestionTap = { id: e.pointerId, x: e.clientX, y: e.clientY, c, moved: false };
+  // フォーカスの移動だけを抑える。pan-yによるネイティブスクロールは維持する。
+  e.preventDefault();
+  try { suggestionList.setPointerCapture(e.pointerId); } catch (_) {}
+});
+suggestionList.addEventListener('pointermove', (e) => {
+  if (suggestionTap && suggestionTap.id === e.pointerId && movedBeyondTap(suggestionTap, e)) suggestionTap.moved = true;
+});
+suggestionList.addEventListener('pointercancel', (e) => {
+  if (suggestionTap && suggestionTap.id === e.pointerId) suggestionTap = null;
+});
+suggestionList.addEventListener('lostpointercapture', (e) => {
+  if (suggestionTap && suggestionTap.id === e.pointerId) suggestionTap = null;
+});
+suggestionList.addEventListener('pointerup', (e) => {
+  const tap = suggestionTap;
+  if (!tap || tap.id !== e.pointerId) return;
+  suggestionTap = null;
+  if (tap.moved || movedBeyondTap(tap, e) || suggestionList.hidden || !sugg.items.includes(tap.c)) return;
+  e.preventDefault();
+  pick(tap.c);
+});
+suggestionList.addEventListener('mousedown', (e) => {
   if (e.target.closest('li[data-i]')) e.preventDefault();
 });
-$('sugg').addEventListener('click', (e) => {
+suggestionList.addEventListener('click', (e) => {
+  // Pointer Eventsで処理済みのタップやスクロールを再度選択しない。
+  if (window.PointerEvent && e.detail !== 0) return;
   const li = e.target.closest('li[data-i]');
   const c = li && sugg.items[+li.dataset.i];
   if (c) pick(c);
